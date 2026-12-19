@@ -9,18 +9,22 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Install Theos
+      - name: Install Theos & ldid (macOS Xcode)
         run: |
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          brew install ldid
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          curl -fsSL https://github.com/theos/sdks/archive/master.zip -o /tmp/sdks.zip
+          unzip -q /tmp/sdks.zip -d /tmp/sdks
+          cp -r /tmp/sdks/sdks-master/*.sdk "$HOME/theos/sdks/"
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
-      - name: Build iOS 16 Rootless .deb
+      - name: Build iOS 16 Rootless arm64e .deb
         run: |
           make clean
           make package FINALPACKAGE=1
@@ -48,5 +52,5 @@ jobs:
           gh release delete "$TAG" --yes 2>/dev/null || true
           git push origin ":refs/tags/$TAG" 2>/dev/null || true
           gh release create "$TAG" packages/*.deb \
-            --title "StoreSwitcher 2 v2.0.0 (iOS 16+ Rootless Lite)" \
-            --notes "Single-file ARC refactor for iOS 16+ Rootless (arm64): removed C++/libroot/PNG assets, native UIListContentConfiguration + UISheetPresentationController + cached region map."
+            --title "StoreSwitcher 2 v2.0.0 (iOS 16+ Rootless arm64e Lite)" \
+            --notes "Built with macOS Xcode for genuine Apple arm64e PAC ABI (0x80000002). Single-file ARC refactor for iOS 16+ Rootless."
