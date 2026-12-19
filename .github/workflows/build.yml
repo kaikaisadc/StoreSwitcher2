@@ -16,10 +16,9 @@ jobs:
 
       - name: Install Theos
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot git ldid perl curl unzip
           bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
 
       - name: Build Rootless (.deb for iOS 15-16 Rootless / palera1n / Dopamine)
         run: |
