@@ -68,9 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.1-ios16"
+          TAG="v1.0.2-ios16"
           gh release delete "$TAG" --yes 2>/dev/null || true
           git push origin ":refs/tags/$TAG" 2>/dev/null || true
           gh release create "$TAG" out/*.deb \
-            --title "StoreSwitcher 2 (iOS 15-16 Rootless & Rootful)" \
-            --notes "Built from subdiox/StoreSwitcher2 with rootless icon path fix.\n\n- **iphoneos-arm64.deb**: Rootless (无根越狱，如 palera1n rootless / Dopamine)\n- **iphoneos-arm.deb**: Rootful (有根越狱，如 palera1n rootful)"
+            --title "StoreSwitcher 2 v1.0.2 (iOS 15-16 Rootless & Rootful)" \
+            --notes "Fixed launch crash (removed libroot.dylib dependency) and iOS 16 nil leftBarButtonItem crash."
