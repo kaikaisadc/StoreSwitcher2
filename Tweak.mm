@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <rootless.h>
 #import "SSViewController.h"
 
 @interface AppStoreAccountViewController: UIViewController
@@ -14,7 +15,7 @@
 	%orig;
   UIBarButtonItem *switcherButton =
     [[UIBarButtonItem alloc]
-      initWithImage:[UIImage imageNamed:@"/Library/Application Support/StoreSwitcher/switcher"]
+      initWithImage:[UIImage imageNamed:ROOT_PATH_NS(@"/Library/Application Support/StoreSwitcher/switcher")]
       style:UIBarButtonItemStylePlain
       target:self
       action:@selector(openSwitcher:)
