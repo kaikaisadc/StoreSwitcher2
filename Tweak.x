@@ -77,7 +77,7 @@ static NSString *SSRegionForAccount(SSAccount *account) {
         };
     });
     NSString *front = [account storeFrontIdentifier];
-    NSString *code = [[[front componentsSeparatedByString:@","].firstObject componentsSeparatedByString:@"-"].firstObject];
+    NSString *code = [[front componentsSeparatedByString:@","].firstObject componentsSeparatedByString:@"-"].firstObject;
     return map[code] ?: (code.length ? [NSString stringWithFormat:@"地区 [%@]", code] : @"未知地区");
 }
 
@@ -183,11 +183,12 @@ static NSString *SSRegionForAccount(SSAccount *account) {
         target:self
         action:@selector(ss_openSwitcher)];
 
-    UIBarButtonItem *existing = self.navigationItem.leftBarButtonItem;
+    UIViewController *vc = (UIViewController *)self;
+    UIBarButtonItem *existing = vc.navigationItem.leftBarButtonItem;
     if (existing) {
-        self.navigationItem.leftBarButtonItems = @[existing, btn];
+        vc.navigationItem.leftBarButtonItems = @[existing, btn];
     } else {
-        self.navigationItem.leftBarButtonItem = btn;
+        vc.navigationItem.leftBarButtonItem = btn;
     }
 }
 

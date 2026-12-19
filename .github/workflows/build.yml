@@ -24,6 +24,15 @@ jobs:
         run: |
           make clean
           make package FINALPACKAGE=1
+          python3 -c '
+          import glob, struct, subprocess
+          deb = glob.glob("packages/*.deb")[0]
+          subprocess.run(["dpkg-deb", "-x", deb, "/tmp/chk"], check=True)
+          d = open("/tmp/chk/var/jb/Library/MobileSubstrate/DynamicLibraries/StoreSwitcher.dylib", "rb").read()
+          magic, cputype, cpusubtype = struct.unpack("<III", d[:12])
+          print(f"Mach-O magic={hex(magic)} cputype={hex(cputype)} cpusubtype={hex(cpusubtype)}")
+          assert cpusubtype == 0x80000002, f"Expected new arm64e PAC ABI (0x80000002), got {hex(cpusubtype)}"
+          '
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
