@@ -1,9 +1,9 @@
 Package: com.subdiox.storeswitcher2
-Name: StoreSwitcher 2
-Depends: firmware (>= 11), mobilesubstrate
-Version: 1.0.2
-Architecture: iphoneos-arm
-Description: Adds a button to switch account in App Store account page on iOS 11+.
-Maintainer: subdiox
+Name: StoreSwitcher 2 (iOS 16 Lite)
+Depends: firmware (>= 16.0), mobilesubstrate
+Version: 2.0.0
+Architecture: iphoneos-arm64
+Description: Ultra-lightweight iOS 16+ rootless App Store account switcher.
+Maintainer: kaikaisadc
 Author: subdiox
 Section: Tweaks
