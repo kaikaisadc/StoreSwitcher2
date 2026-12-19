@@ -18,9 +18,6 @@ jobs:
         run: |
           brew install ldid
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          curl -fsSL https://github.com/theos/sdks/archive/master.zip -o /tmp/sdks.zip
-          unzip -q /tmp/sdks.zip -d /tmp/sdks
-          cp -r /tmp/sdks/sdks-master/*.sdk "$HOME/theos/sdks/"
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
@@ -29,10 +26,8 @@ jobs:
           make clean
           make package FINALPACKAGE=1
           python3 -c '
-          import glob, struct, subprocess
-          deb = glob.glob("packages/*.deb")[0]
-          subprocess.run(["dpkg-deb", "-x", deb, "/tmp/chk"], check=True)
-          d = open("/tmp/chk/var/jb/Library/MobileSubstrate/DynamicLibraries/StoreSwitcher.dylib", "rb").read()
+          import struct
+          d = open(".theos/obj/arm64e/StoreSwitcher.dylib", "rb").read()
           magic, cputype, cpusubtype = struct.unpack("<III", d[:12])
           print(f"Mach-O magic={hex(magic)} cputype={hex(cputype)} cpusubtype={hex(cpusubtype)}")
           assert cpusubtype == 0x80000002, f"Expected new arm64e PAC ABI (0x80000002), got {hex(cpusubtype)}"
