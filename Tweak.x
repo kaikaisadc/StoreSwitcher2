@@ -10,6 +10,22 @@ static const NSInteger kSSSwitcherButtonTag = 0x535332;
 - (void)addFinishBlock:(void (^)(BOOL success, NSError *error))finishBlock;
 @end
 
+@interface SS_AMSPromise : NSObject
+- (void)addFinishBlock:(void (^)(id result, NSError *error))finishBlock;
+@end
+
+@interface SS_AMSAuthenticateOptions : NSObject
+@property (nonatomic, assign) NSUInteger authenticationType;
+@property (nonatomic, assign) BOOL canMakeAccountActive;
+@property (nonatomic, assign) BOOL allowServerDialogs;
+@property (nonatomic, assign) BOOL ephemeral;
+@end
+
+@interface SS_AMSUIAuthenticateTask : NSObject
+- (instancetype)initWithAccount:(id)account presentingViewController:(UIViewController *)presentingViewController options:(SS_AMSAuthenticateOptions *)options;
+- (SS_AMSPromise *)performAuthentication;
+@end
+
 @interface SS_ACAccount : NSObject
 - (NSString *)identifier;
 - (NSString *)username;
@@ -59,6 +75,7 @@ static void SSLoadPrivateFrameworks(void) {
     dispatch_once(&onceToken, ^{
         dlopen("/System/Library/Frameworks/Accounts.framework/Accounts", RTLD_LAZY);
         dlopen("/System/Library/PrivateFrameworks/AppleMediaServices.framework/AppleMediaServices", RTLD_LAZY);
+        dlopen("/System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/AppleMediaServicesUI", RTLD_LAZY);
         dlopen("/System/Library/PrivateFrameworks/StoreServices.framework/StoreServices", RTLD_LAZY);
     });
 }
@@ -317,6 +334,7 @@ static void SSRemoveAccount(SSAccountItem *item, void (^completion)(BOOL success
 @interface SSAccountsViewController : UITableViewController
 @property (nonatomic, strong) NSMutableArray<SSAccountItem *> *accounts;
 @property (nonatomic, assign) BOOL isSwitching;
+@property (nonatomic, strong) id activeAuthTask;
 @end
 
 @implementation SSAccountsViewController
@@ -328,7 +346,12 @@ static void SSRemoveAccount(SSAccountItem *item, void (^completion)(BOOL success
         initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
         target:self
         action:@selector(ss_close)];
-    self.navigationItem.rightBarButtonItem = self.editButtonItem;
+    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+        target:self
+        action:@selector(ss_addAccount)];
+    addBtn.accessibilityLabel = @"添加新账号";
+    self.navigationItem.rightBarButtonItems = @[self.editButtonItem, addBtn];
     [self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"SSCell"];
 }
 
@@ -339,6 +362,7 @@ static void SSRemoveAccount(SSAccountItem *item, void (^completion)(BOOL success
 
 - (void)ss_reloadAccounts {
     self.accounts = SSFetchAccounts();
+    self.editButtonItem.enabled = (self.accounts.count > 0);
     [self ss_updateEmptyState];
     [self.tableView reloadData];
 }
@@ -346,7 +370,7 @@ static void SSRemoveAccount(SSAccountItem *item, void (^completion)(BOOL success
 - (void)ss_updateEmptyState {
     if (self.accounts.count == 0) {
         UILabel *label = [[UILabel alloc] init];
-        label.text = @"未找到已保存的 App Store 账号";
+        label.text = @"未找到已保存的 App Store 账号\n点击右上角 + 添加新账号";
         label.textColor = [UIColor secondaryLabelColor];
         label.textAlignment = NSTextAlignmentCenter;
         label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -355,6 +379,76 @@ static void SSRemoveAccount(SSAccountItem *item, void (^completion)(BOOL success
     } else {
         self.tableView.backgroundView = nil;
     }
+}
+
+- (void)ss_addAccount {
+    if (self.isSwitching || self.activeAuthTask) {
+        return;
+    }
+    SSLoadPrivateFrameworks();
+    Class optionsCls = objc_getClass("AMSAuthenticateOptions");
+    Class taskCls = objc_getClass("AMSUIAuthenticateTask");
+    if (!optionsCls || !taskCls) {
+        NSError *err = [NSError errorWithDomain:@"StoreSwitcher" code:-10 userInfo:@{NSLocalizedDescriptionKey: @"无法加载系统 AppleMediaServicesUI 登录组件"}];
+        [self ss_showError:err title:@"添加账号失败"];
+        return;
+    }
+
+    SS_AMSAuthenticateOptions *options = [[optionsCls alloc] init];
+    if ([options respondsToSelector:@selector(setAuthenticationType:)]) {
+        options.authenticationType = 2; // AMSAuthenticationTypeAlways (interactive sign-in)
+    }
+    if ([options respondsToSelector:@selector(setCanMakeAccountActive:)]) {
+        options.canMakeAccountActive = NO; // Add account without switching active account
+    }
+    if ([options respondsToSelector:@selector(setAllowServerDialogs:)]) {
+        options.allowServerDialogs = YES;
+    }
+    if ([options respondsToSelector:@selector(setEphemeral:)]) {
+        options.ephemeral = NO; // Persist into ACAccountStore
+    }
+
+    SS_AMSUIAuthenticateTask *task = [(SS_AMSUIAuthenticateTask *)[taskCls alloc]
+        initWithAccount:nil
+        presentingViewController:self
+        options:options];
+    if (!task || ![task respondsToSelector:@selector(performAuthentication)]) {
+        NSError *err = [NSError errorWithDomain:@"StoreSwitcher" code:-11 userInfo:@{NSLocalizedDescriptionKey: @"当前系统版本不支持原生添加账号任务"}];
+        [self ss_showError:err title:@"添加账号失败"];
+        return;
+    }
+
+    self.activeAuthTask = task;
+    SS_AMSPromise *promise = [task performAuthentication];
+    if (!promise || ![promise respondsToSelector:@selector(addFinishBlock:)]) {
+        self.activeAuthTask = nil;
+        NSError *err = [NSError errorWithDomain:@"StoreSwitcher" code:-12 userInfo:@{NSLocalizedDescriptionKey: @"无法启动系统登录流程"}];
+        [self ss_showError:err title:@"添加账号失败"];
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [promise addFinishBlock:^(id result, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) {
+                return;
+            }
+            strongSelf.activeAuthTask = nil;
+
+            if (error) {
+                BOOL isCancelled = ([error.domain isEqualToString:@"AMSErrorDomain"] && error.code == 6)
+                    || ([error.domain isEqualToString:@"AKAuthenticationErrorDomain"] && error.code == -7003)
+                    || error.code == NSUserCancelledError;
+                if (!isCancelled) {
+                    [strongSelf ss_showError:error title:@"添加账号失败"];
+                }
+                return;
+            }
+
+            [strongSelf ss_reloadAccounts];
+        });
+    }];
 }
 
 - (void)ss_showError:(NSError *)error title:(NSString *)title {
